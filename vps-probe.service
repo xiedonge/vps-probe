@@ -1,0 +1,22 @@
+[Unit]
+Description=Read-only VPS Probe
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=vpsprobe-view
+WorkingDirectory=/opt/vps-probe
+Environment="VPS_PANEL_ARGS=--name RackNerd --service sing-box.service --port-check tcp:28609"
+EnvironmentFile=-/etc/vps-probe-traffic.conf
+ExecStart=/usr/bin/python3 /opt/vps-probe/probe.py $VPS_PANEL_ARGS --traffic-file /run/vps-probe-traffic/clients.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

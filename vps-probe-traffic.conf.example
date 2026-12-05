@@ -1,0 +1,4 @@
+# REPLACE 192.0.2.10 with the IP actually bound to the interface. Set the correct interface.
+# Add another --local-address for IPv6 if clients use it.
+# Add --port udp:NNNN only if that is your HY2 listener.
+VPS_TRAFFIC_ARGS="--iface eth0 --local-address 192.0.2.10 --port tcp:28609"

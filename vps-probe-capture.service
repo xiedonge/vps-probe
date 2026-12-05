@@ -1,0 +1,26 @@
+[Unit]
+Description=VPS Probe client flow counter
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+Group=vpsprobe-view
+RuntimeDirectory=vps-probe-traffic
+RuntimeDirectoryMode=0750
+EnvironmentFile=/etc/vps-probe-traffic.conf
+ExecStart=/usr/bin/python3 /opt/vps-probe/traffic.py $VPS_TRAFFIC_ARGS
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+RestrictAddressFamilies=AF_PACKET AF_UNIX
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0027
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

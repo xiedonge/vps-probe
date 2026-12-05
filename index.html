@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPS 探针</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+<header><div><p class="eyebrow">VPS PROBE / 单机监控</p><h1 id="host">VPS 探针</h1><p id="meta" class="sub">正在读取本机采样…</p></div><p id="status" class="badge" role="status">连接中</p></header>
+<section id="clients" class="client-section" aria-label="来源 IP 流量">
+<article>
+<h2>客户端公网 IP 流量</h2>
+<p id="trafficMeta" class="sub">正在读取流量快照…</p>
+<p id="trafficTotals" class="traffic-totals"></p>
+<p id="trafficAlert" class="bad" role="status"></p>
+<table>
+<thead><tr><th scope="col">来源 IP</th><th scope="col">上传 ↑</th><th scope="col">下载 ↓</th><th scope="col">合计</th></tr></thead>
+<tbody id="trafficRows"></tbody>
+</table>
+<p class="sub">上传：客户端 → VPS。下载：VPS → 客户端。同一公网 IP 合并。</p>
+</article>
+</section>
+<section class="grid" aria-label="资源概览">
+<article><h2>CPU 使用率</h2><p class="metric" id="cpu">—</p><p class="sub" id="load">负载 —</p></article>
+<article><h2>内存使用率</h2><p class="metric" id="mem">—</p><p class="sub" id="memDetail">—</p></article>
+<article><h2>磁盘使用率</h2><p class="metric" id="disk">—</p><p class="sub" id="diskDetail">—</p></article>
+<article><h2>网卡实时速率</h2><p class="metric network" id="net">—</p><p class="sub" id="netDetail">—</p></article>
+</section>
+<section class="row" aria-label="采样与服务">
+<article><h2>资源走势</h2><p id="range" class="sub">等待样本</p>
+<svg viewBox="0 0 520 120" role="img" aria-label="CPU 和内存使用率，纵轴 0% 到 100%">
+<path class="gridline" d="M1 2H519 M1 60H519 M1 118H519"/><path id="cpuLine" class="cpuLine"/><path id="memLine" class="memLine"/>
+</svg>
+<p class="legend"><span class="blue">● CPU</span> <span class="green">● 内存</span> <span class="sub">0–100%</span></p>
+</article>
+<article><h2>服务与端口</h2><ul id="checks"><li>等待采样</li></ul><p class="sub">仅观察本机。UDP 已绑定不等于外网可达。</p></article>
+</section>
+<footer>只读采集 · 不上传数据 · 历史样本仅保存在内存</footer>
+</main>
+</body>
+</html>
