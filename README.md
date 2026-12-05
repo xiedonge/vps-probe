@@ -35,7 +35,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17890:127.0.0.1:17890 vps
 
 ### 用公网 IPv4 在浏览器直连
 
-从需要访问面板的电脑用 IPv4 SSH 登录 VPS，再执行下面的一行。更新会沿用已有采集配置，并允许当前 SSH 客户端的 IPv4 访问面板。
+从需要访问面板的电脑用 IPv4 SSH 登录 VPS，再执行下面的一行。更新会沿用已有采集配置，并把当前 SSH 客户端的 IPv4 加入已有直连名单。可以在 Windows 和 Mac 上各执行一次。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xiedonge/vps-probe/main/deploy.sh | bash -s -- --direct
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/xiedonge/vps-probe/main/deploy.sh |
 sudo ufw allow from "${SSH_CONNECTION%% *}" to any port 17890 proto tcp
 ```
 
-浏览器访问 `http://VPS公网IPv4:17890`。直连使用 HTTP 和单个 IPv4 地址限制。如果浏览器与 SSH 使用不同出口，或出口 IP 发生变化，将 `--direct` 换成 `--allow-from 浏览器出口IPv4` 后重跑部署命令，并同步修改防火墙规则。使用 `--local-only` 重跑命令可恢复仅本机监听。
+浏览器访问 `http://VPS公网IPv4:17890`。直连使用 HTTP，只允许名单里的 IPv4。浏览器与 SSH 使用不同出口时，可将 `--direct` 换成 `--append-from 浏览器出口IPv4`。需要替换整个名单时使用 `--allow-from IPv4`，可重复指定。使用 `--local-only` 可恢复仅本机监听。更改地址后同步修改防火墙规则。
 
 ## 从本地源码部署
 

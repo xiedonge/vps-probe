@@ -193,7 +193,7 @@ class Sampler:
 
 class Server(HTTPServer):
     def verify_request(self, request, client_address):
-        return client_address[0] in ('127.0.0.1', self.allowed_client)
+        return client_address[0] == '127.0.0.1' or client_address[0] in self.allowed_clients
 
     def get_request(self):
         sock, addr = super().get_request()
@@ -206,7 +206,7 @@ class Server(HTTPServer):
             return False
         if address in ('localhost', '127.0.0.1'):
             return True
-        if self.allowed_client is None:
+        if not self.allowed_clients:
             return False
         try:
             IPv4Address(address)
@@ -260,7 +260,8 @@ def port_check(value):
 def main():
     p = argparse.ArgumentParser(description='只读 Linux VPS 探针')
     p.add_argument('--port', type=int, default=17890, help='面板端口（默认 17890）')
-    p.add_argument('--allow-from', type=IPv4Address, help='启用 IPv4 直连，仅允许此客户端地址')
+    p.add_argument('--allow-from', type=IPv4Address, action='append', default=[],
+                   help='允许此客户端 IPv4 直连，可重复指定')
     p.add_argument('--name', default=os.uname().nodename, help='面板显示名')
     p.add_argument('--interval', type=int, default=5, help='采样间隔，3–60 秒（默认 5 秒）')
     p.add_argument('--iface', help='网卡名；默认选 IPv4 默认路由网卡')
@@ -280,9 +281,9 @@ def main():
     if not Path('/proc/meminfo').is_file():
         p.error('需要 Linux /proc；请在 VPS 上运行，不是在 Mac 上启动')
     sampler = Sampler(a)
-    bind = '127.0.0.1' if a.allow_from is None else '0.0.0.0'
+    bind = '0.0.0.0' if a.allow_from else '127.0.0.1'
     with Server((bind, a.port), Handler) as server:
-        server.allowed_client = None if a.allow_from is None else str(a.allow_from)
+        server.allowed_clients = {str(addr) for addr in a.allow_from}
         server.sampler = sampler
         server.assets = {url: (mime + '; charset=utf-8', (ROOT / fname).read_bytes())
                          for url, mime, fname in [('/', 'text/html', 'index.html'),
@@ -290,8 +291,8 @@ def main():
                             ('/app.js', 'text/javascript', 'app.js')]}
         threading.Thread(target=sampler.run, daemon=True).start()
         print(f'VPS Probe · http://127.0.0.1:{a.port}', flush=True)
-        if server.allowed_client:
-            print(f'IPv4 直连：{bind}:{a.port}，允许 {server.allowed_client}', flush=True)
+        if server.allowed_clients:
+            print(f'IPv4 直连：{bind}:{a.port}，允许 {", ".join(sorted(server.allowed_clients))}', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
