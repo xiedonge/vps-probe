@@ -17,13 +17,13 @@
 
 适用于 Ubuntu 22.04+、Debian 12+ 等运行 systemd 的 Linux VPS。需要 `bash`、`curl`、`tar`、`ip`、`ss`、`flock` 和 `/usr/bin/python3`（3.8+），以及 `root` 或 `sudo`。流量采集需要 VPS 支持 `AF_PACKET` 和 `CAP_NET_RAW`。
 
-仓库为私有。在 GitHub 创建一个只授权 `xiedonge/vps-probe`、权限为 **Contents: Read-only** 的 fine-grained personal access token。执行下方命令后粘贴令牌并按回车，终端输入不会回显。
+将下面的命令粘贴到 VPS 终端运行。源码从公开仓库下载，无需 GitHub 令牌。
 
 ```bash
-bash -c 'set -euo pipefail; umask 077; tmp=$(mktemp -d); trap "rm -rf -- \"\$tmp\"" EXIT; read -rsp "GitHub token: " token </dev/tty; printf "\n" >&2; [[ $token =~ ^[A-Za-z0-9_]+$ ]] || { printf "GitHub token is missing or invalid.\n" >&2; exit 1; }; printf "header = \"Authorization: Bearer %s\"\n" "$token" | curl --config - --proto "=https" --proto-redir "=https" -fLsS --retry 3 "https://api.github.com/repos/xiedonge/vps-probe/tarball/v0.2.0" -o "$tmp/source.tar.gz"; unset token; tar -xzf "$tmp/source.tar.gz" --strip-components=1 -C "$tmp"; bash "$tmp/install.sh" "$@"' _
+curl -fsSL https://raw.githubusercontent.com/xiedonge/vps-probe/main/deploy.sh | bash
 ```
 
-首次安装会选择默认路由网卡及其全局作用域的本机地址，默认统计 **TCP 28609**。用其他端口时，在上一行末尾的 `_` 后加入参数，例如 `--port tcp:443 --port udp:8443`。需要指定网卡或地址时追加 `--iface eth0 --local-address 192.0.2.10`，将示例替换为实际网卡和绑定地址。`--port` 和 `--local-address` 可以重复。
+首次安装会选择默认路由网卡及其全局作用域的本机地址，默认统计 **TCP 28609**。用其他端口时，把命令末尾的 `bash` 改成 `bash -s -- --port tcp:443 --port udp:8443`，并填入实际端口。需要指定网卡或地址时追加 `--iface eth0 --local-address 192.0.2.10`，将示例替换为实际网卡和绑定地址。`--port` 和 `--local-address` 可以重复。
 
 重新运行同一条命令会沿用 `/etc/vps-probe-traffic.conf` 并重启探针。要修改已有配置，用 `sudoedit /etc/vps-probe-traffic.conf` 更新 `VPS_TRAFFIC_ARGS` 和 `VPS_PANEL_ARGS`，然后运行 `sudo systemctl restart vps-probe-capture.service vps-probe.service`。服务模板会随安装更新，自定义 systemd 设置可放在 `systemctl edit` 创建的覆盖文件里。
 
