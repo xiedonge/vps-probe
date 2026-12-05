@@ -27,11 +27,27 @@ curl -fsSL https://raw.githubusercontent.com/xiedonge/vps-probe/main/deploy.sh |
 
 重新运行同一条命令会沿用 `/etc/vps-probe-traffic.conf` 并重启探针。要修改已有配置，用 `sudoedit /etc/vps-probe-traffic.conf` 更新 `VPS_TRAFFIC_ARGS` 和 `VPS_PANEL_ARGS`，然后运行 `sudo systemctl restart vps-probe-capture.service vps-probe.service`。服务模板会随安装更新，自定义 systemd 设置可放在 `systemctl edit` 创建的覆盖文件里。
 
-面板只监听 VPS 的 `127.0.0.1:17890`。若已在本机配置 `vps` SSH 别名，另开本机终端运行以下命令，再访问 [本机面板](http://127.0.0.1:17890)。
+默认面板只监听 VPS 的 `127.0.0.1:17890`。若已在本机配置 `vps` SSH 别名，另开本机终端运行以下命令，再访问 [本机面板](http://127.0.0.1:17890)。
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17890:127.0.0.1:17890 vps
 ```
+
+### 用公网 IPv4 在浏览器直连
+
+从需要访问面板的电脑用 IPv4 SSH 登录 VPS，再执行下面的一行。更新会沿用已有采集配置，并允许当前 SSH 客户端的 IPv4 访问面板。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xiedonge/vps-probe/main/deploy.sh | bash -s -- --direct
+```
+
+使用 UFW 时，从同一个 SSH 会话放行该地址。服务商的云防火墙如有启用，也要对同一个地址放行 TCP 17890。
+
+```bash
+sudo ufw allow from "${SSH_CONNECTION%% *}" to any port 17890 proto tcp
+```
+
+浏览器访问 `http://VPS公网IPv4:17890`。直连使用 HTTP 和单个 IPv4 地址限制。如果浏览器与 SSH 使用不同出口，或出口 IP 发生变化，将 `--direct` 换成 `--allow-from 浏览器出口IPv4` 后重跑部署命令，并同步修改防火墙规则。使用 `--local-only` 重跑命令可恢复仅本机监听。
 
 ## 从本地源码部署
 

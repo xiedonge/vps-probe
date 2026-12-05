@@ -3,6 +3,7 @@ set -euo pipefail
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 config=/etc/vps-probe-traffic.conf
+access_config=/etc/vps-probe-access.conf
 app_dir=/opt/vps-probe
 units=(vps-probe-capture.service vps-probe.service)
 
@@ -14,24 +15,30 @@ die() {
 usage() {
     cat <<'EOF'
 用法：bash install.sh [--iface 网卡] [--local-address 本机地址] [--port tcp:端口|udp:端口]
+                     [--allow-from 客户端IPv4 | --local-only]
 默认选取默认路由的网卡和该网卡的全局作用域地址，统计 tcp:28609。
 --local-address 和 --port 可以重复。已有配置会保留。
+--allow-from 启用指定 IPv4 的浏览器直连，--local-only 恢复仅本机访问。
 EOF
 }
 
 iface=''
 addresses=()
 ports=()
+allowed_client=''
+local_only=false
 original_args=("$@")
 while (( $# )); do
     case $1 in
         -h|--help) usage; exit 0 ;;
-        --iface|--local-address|--port)
+        --local-only) local_only=true; shift ;;
+        --iface|--local-address|--port|--allow-from)
             (( $# >= 2 )) && [[ -n $2 && $2 != --* ]] || die "$1 缺少参数"
             case $1 in
                 --iface) iface=$2 ;;
                 --local-address) addresses+=("$2") ;;
                 --port) ports+=("$2") ;;
+                --allow-from) allowed_client=$2 ;;
             esac
             shift 2
             ;;
@@ -51,11 +58,18 @@ done
 [[ -x /usr/bin/python3 ]] && /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' \
     || die '需要 /usr/bin/python3（Python 3.8 或更新版本）。'
 
+if [[ -n $allowed_client ]]; then
+    [[ $local_only == false ]] || die '--allow-from 和 --local-only 不能同时使用。'
+    allowed_client=$(/usr/bin/python3 -c 'from ipaddress import IPv4Address; import sys; print(IPv4Address(sys.argv[1]))' "$allowed_client" 2>/dev/null) \
+        || die '--allow-from 需要一个 IPv4 地址。'
+fi
+
 exec 9>/run/lock/vps-probe-install.lock
 flock -n 9 || die '另一个安装正在进行。'
 
 if [[ -e $config ]]; then
-    (( ${#original_args[@]} == 0 )) || die "已存在 $config。请在该文件中调整参数。"
+    [[ -z $iface ]] && (( ${#addresses[@]} == 0 && ${#ports[@]} == 0 )) \
+        || die "已存在 $config。请在该文件中调整采集参数。"
     printf '沿用现有配置 %s\n' "$config"
 else
     if [[ -z $iface ]]; then
@@ -121,6 +135,14 @@ PY
     done
 fi
 
+restart_units=("${units[@]}")
+if [[ -n $allowed_client || $local_only == true ]] \
+    && cmp -s "$source_dir/traffic.py" "$app_dir/traffic.py" \
+    && cmp -s "$source_dir/${units[0]}" "/etc/systemd/system/${units[0]}" \
+    && systemctl is-active --quiet "${units[0]}"; then
+    restart_units=("${units[1]}")
+fi
+
 getent group vpsprobe-view >/dev/null || groupadd --system vpsprobe-view
 install -d -m 0755 "$app_dir"
 for asset in probe.py traffic.py index.html app.js style.css; do
@@ -133,11 +155,20 @@ if [[ ! -e $config ]]; then
     chmod 0640 "$temp_config"
     mv -T -- "$temp_config" "$config"
 fi
+if [[ -n $allowed_client || $local_only == true ]]; then
+    temp_access=$(mktemp "${access_config}.XXXXXX")
+    if [[ -n $allowed_client ]]; then
+        printf 'VPS_ACCESS_ARGS="--allow-from %s"\n' "$allowed_client" > "$temp_access"
+    else
+        printf 'VPS_ACCESS_ARGS=""\n' > "$temp_access"
+    fi
+    mv -T -- "$temp_access" "$access_config"
+fi
 for unit in "${units[@]}"; do
     install -m 0644 "$source_dir/$unit" /etc/systemd/system/
 done
 systemctl daemon-reload
-systemctl restart "${units[@]}"
+systemctl restart "${restart_units[@]}"
 
 for (( attempt=0; attempt<15; attempt++ )); do
     if systemctl is-active --quiet "${units[0]}" && systemctl is-active --quiet "${units[1]}" \
@@ -145,6 +176,9 @@ for (( attempt=0; attempt<15; attempt++ )); do
         | /usr/bin/python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["traffic"]["state"] != "ok")' 2>/dev/null; then
         systemctl enable "${units[@]}"
         printf '\nVPS 探针已启动，面板地址 http://127.0.0.1:17890\n'
+        if [[ -n $allowed_client ]]; then
+            printf '直连已启用，允许 %s 访问 TCP 17890。\n' "$allowed_client"
+        fi
         exit 0
     fi
     sleep 1

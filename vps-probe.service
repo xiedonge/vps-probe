@@ -9,7 +9,8 @@ SupplementaryGroups=vpsprobe-view
 WorkingDirectory=/opt/vps-probe
 Environment="VPS_PANEL_ARGS=--name RackNerd --service sing-box.service --port-check tcp:28609"
 EnvironmentFile=-/etc/vps-probe-traffic.conf
-ExecStart=/usr/bin/python3 /opt/vps-probe/probe.py $VPS_PANEL_ARGS --traffic-file /run/vps-probe-traffic/clients.json
+EnvironmentFile=-/etc/vps-probe-access.conf
+ExecStart=/usr/bin/python3 /opt/vps-probe/probe.py $VPS_PANEL_ARGS $VPS_ACCESS_ARGS --traffic-file /run/vps-probe-traffic/clients.json
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

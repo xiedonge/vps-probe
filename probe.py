@@ -4,6 +4,7 @@ import argparse
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
@@ -191,20 +192,33 @@ class Sampler:
 
 
 class Server(HTTPServer):
+    def verify_request(self, request, client_address):
+        return client_address[0] in ('127.0.0.1', self.allowed_client)
+
     def get_request(self):
         sock, addr = super().get_request()
         sock.settimeout(3)
         return sock, addr
 
+    def accepts_host(self, host):
+        address, _, port = host.lower().rpartition(':')
+        if port != str(self.server_port):
+            return False
+        if address in ('localhost', '127.0.0.1'):
+            return True
+        if self.allowed_client is None:
+            return False
+        try:
+            IPv4Address(address)
+        except ValueError:
+            return False
+        return True
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        p = self.server.server_port
-        hosts = {f'localhost:{p}', f'127.0.0.1:{p}'}
-        if p == 80:
-            hosts.update(('localhost', '127.0.0.1'))
         host = self.headers.get_all('Host') or []
-        if len(host) != 1 or host[0].lower() not in hosts or self.headers.get('Sec-Fetch-Site') == 'cross-site':
+        if len(host) != 1 or not self.server.accepts_host(host[0]) or self.headers.get('Sec-Fetch-Site') == 'cross-site':
             self.send_error(403)
             return
         if self.path in self.server.assets:
@@ -245,7 +259,8 @@ def port_check(value):
 
 def main():
     p = argparse.ArgumentParser(description='只读 Linux VPS 探针')
-    p.add_argument('--port', type=int, default=17890, help='仅监听 127.0.0.1（默认 17890）')
+    p.add_argument('--port', type=int, default=17890, help='面板端口（默认 17890）')
+    p.add_argument('--allow-from', type=IPv4Address, help='启用 IPv4 直连，仅允许此客户端地址')
     p.add_argument('--name', default=os.uname().nodename, help='面板显示名')
     p.add_argument('--interval', type=int, default=5, help='采样间隔，3–60 秒（默认 5 秒）')
     p.add_argument('--iface', help='网卡名；默认选 IPv4 默认路由网卡')
@@ -265,7 +280,9 @@ def main():
     if not Path('/proc/meminfo').is_file():
         p.error('需要 Linux /proc；请在 VPS 上运行，不是在 Mac 上启动')
     sampler = Sampler(a)
-    with Server(('127.0.0.1', a.port), Handler) as server:
+    bind = '127.0.0.1' if a.allow_from is None else '0.0.0.0'
+    with Server((bind, a.port), Handler) as server:
+        server.allowed_client = None if a.allow_from is None else str(a.allow_from)
         server.sampler = sampler
         server.assets = {url: (mime + '; charset=utf-8', (ROOT / fname).read_bytes())
                          for url, mime, fname in [('/', 'text/html', 'index.html'),
@@ -273,6 +290,8 @@ def main():
                             ('/app.js', 'text/javascript', 'app.js')]}
         threading.Thread(target=sampler.run, daemon=True).start()
         print(f'VPS Probe · http://127.0.0.1:{a.port}', flush=True)
+        if server.allowed_client:
+            print(f'IPv4 直连：{bind}:{a.port}，允许 {server.allowed_client}', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
